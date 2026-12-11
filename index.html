@@ -470,6 +470,10 @@
         <label>Temperatura (°C)</label>
         <input type="number" step="0.1" id="temperatura" />
       </div>
+      <div class="field">
+        <label>N° de receptoras</label>
+        <input type="number" min="0" step="1" inputmode="numeric" id="receptoras" placeholder="¿Cuántas receptoras para este trabajo?" />
+      </div>
     </div>
   </section>
 
@@ -978,16 +982,43 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   var DRAFT_KEY = "opu_draft";
 
-  // ---------- Razas predominantes en Guatemala ----------
-  var RAZAS = [
-    "Brahman", "Nelore", "Gyr", "Indubrasil", "Angus", "Brangus", "Simmental",
-    "Simbrah", "Charolais", "Holstein", "Pardo Suizo", "Santa Gertrudis",
-    "Beefmaster", "Girolando", "Criollo", "F1", "F2"
+  // ---------- Razas predominantes en Guatemala (con variedad para evitar confusiones) ----------
+  var RAZAS_GRUPOS = [
+    { grupo: "Cebuinas", razas: [
+      "Brahman gris", "Brahman rojo", "Guzerá", "Gyr", "Gyr lechero", "Indubrasil",
+      "Nelore", "Nelore mocho", "Sindi"
+    ] },
+    { grupo: "Europeas", razas: [
+      "Angus negro", "Angus rojo", "Charolais", "Holstein", "Jersey", "Pardo Suizo", "Simmental"
+    ] },
+    { grupo: "Sintéticas y cruces", razas: [
+      "Beefmaster", "Brangus negro", "Brangus rojo", "Criollo", "Girolando", "Santa Gertrudis",
+      "Senepol", "Simbrah", "F1", "F2"
+    ] }
   ];
   var razaOptionsHtml =
     '<option value="">Selecciona...</option>' +
-    RAZAS.map(function (r) { return '<option value="' + r + '">' + r + '</option>'; }).join("") +
-    '<option value="__otro__">Otro (especificar)</option>';
+    RAZAS_GRUPOS.map(function (g) {
+      return '<optgroup label="' + g.grupo + '">' +
+        g.razas.map(function (r) { return '<option value="' + r + '">' + r + '</option>'; }).join("") +
+        '</optgroup>';
+    }).join("") +
+    '<option value="__otro__">Otra (especificar)</option>';
+
+  // Registros guardados antes de este cambio pueden tener una raza sin variedad (p. ej. "Brahman").
+  // Se conserva tal cual y se marca para que el usuario elija la variedad correcta.
+  function setRazaValue(selectEl, valor) {
+    selectEl.value = valor || "";
+    if (valor && selectEl.value !== valor) {
+      var opt = document.createElement("option");
+      opt.value = valor;
+      opt.textContent = valor + " (sin variedad)";
+      opt.className = "raza-antigua";
+      // Va justo después de "Selecciona..." (fuera de los grupos) para que se vea al abrir la lista.
+      selectEl.insertBefore(opt, selectEl.options[0] ? selectEl.options[0].nextSibling : null);
+      selectEl.value = valor;
+    }
+  }
 
   // ---------- Combo (select + "otro" de texto libre) ----------
   function syncCombo(selectEl, otherEl) {
@@ -1126,7 +1157,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
     if (prefill) {
       tr.querySelector(".donor-donadora").value = prefill.donadora || "";
-      razaSelect.value = prefill.razaSelect || "";
+      setRazaValue(razaSelect, prefill.razaSelect || "");
       razaOtro.value = prefill.razaOtro || "";
       syncCombo(razaSelect, razaOtro);
       tr.querySelector(".donor-estado").value = prefill.estado || "";
@@ -1290,6 +1321,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         horaFin: document.getElementById("horaFin").value,
         incPortatil: document.getElementById("incPortatil").value,
         temperatura: document.getElementById("temperatura").value,
+        receptoras: document.getElementById("receptoras").value,
         observaciones: document.getElementById("observaciones").value
       },
       donors: donors,
@@ -1340,6 +1372,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.getElementById("horaFin").value = f.horaFin || "";
     document.getElementById("incPortatil").value = f.incPortatil || "";
     document.getElementById("temperatura").value = f.temperatura || "";
+    document.getElementById("receptoras").value = f.receptoras || "";
     document.getElementById("observaciones").value = f.observaciones || "";
 
     donorBody.innerHTML = "";
@@ -1392,6 +1425,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.getElementById("horaFin").value = "";
     document.getElementById("incPortatil").value = "";
     document.getElementById("temperatura").value = "";
+    document.getElementById("receptoras").value = "";
     document.getElementById("observaciones").value = "";
 
     donorBody.innerHTML = "";
@@ -1676,136 +1710,159 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       var usableWidth = pageWidth - marginX * 2;
       var cursorY = 10;
 
-      // --- Encabezado ---
+      // ===== Paleta (estilo de los informes del laboratorio) =====
+      var NAVY = [13, 71, 161];
+      var CLARO = [232, 239, 248];
+      var BORDE = [176, 196, 222];
+      var GRIS = [90, 90, 90];
+      var TEXTO = [33, 33, 33];
+
+      function seccion(titulo) {
+        if (cursorY > 270) { doc.addPage(); cursorY = 15; }
+        doc.setFont(undefined, "bold");
+        doc.setFontSize(10.5);
+        doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
+        doc.text(titulo, marginX, cursorY + 4);
+        doc.setDrawColor(NAVY[0], NAVY[1], NAVY[2]);
+        doc.setLineWidth(0.35);
+        doc.line(marginX, cursorY + 5.6, marginX + usableWidth, cursorY + 5.6);
+        cursorY += 7.2;
+      }
+
+      // --- Encabezado: logo | título | recuadro N° de control ---
+      var headerH = 18;
       if (logoDataUrl) {
         try {
-          doc.addImage(logoDataUrl, getImageFormat(logoDataUrl), marginX, cursorY, 28, 16);
+          doc.addImage(logoDataUrl, getImageFormat(logoDataUrl), marginX, cursorY + 1, 34, 16);
         } catch (e) { /* logo inválido, se ignora */ }
+      } else {
+        doc.setFont(undefined, "bold");
+        doc.setFontSize(15);
+        doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
+        doc.text("MAYAVISTA", marginX, cursorY + 8);
+        doc.setFontSize(5.6);
+        doc.text("INTERNACIONAL DE EMBRIONES", marginX, cursorY + 11.5);
+        doc.text("ASPIRACIÓN / TE Y FIV", marginX, cursorY + 14.2);
       }
-      doc.setTextColor(26, 98, 196);
-      doc.setFont(undefined, "bold");
-      doc.setFontSize(10);
-      doc.text("MAYAVISTA INTERNACIONAL DE EMBRIONES", pageWidth - marginX, cursorY + 4.5, { align: "right" });
-      doc.setFontSize(9);
-      doc.text("Palín, Escuintla", pageWidth - marginX, cursorY + 9, { align: "right" });
-      doc.text("Tel.: +52 1 986 861 0506", pageWidth - marginX, cursorY + 13.5, { align: "right" });
-      cursorY += 19;
 
-      // --- Barra de título ---
-      doc.setFillColor(26, 98, 196);
-      doc.rect(marginX, cursorY, usableWidth, 8, "F");
-      doc.setTextColor(255, 255, 255);
+      var boxW = 46;
+      var boxX = marginX + usableWidth - boxW;
+      var titleCenterX = marginX + 38 + (boxX - 3 - (marginX + 38)) / 2;
       doc.setFont(undefined, "bold");
       doc.setFontSize(12);
-      doc.text("RELACIÓN DE ASPIRACIÓN FOLICULAR (OPU)", pageWidth / 2, cursorY + 5.5, { align: "center" });
-      cursorY += 8 + 2;
+      doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
+      doc.text("RELACIÓN DE ASPIRACIÓN FOLICULAR (OPU)", titleCenterX, cursorY + 8, { align: "center" });
+      doc.setFontSize(7.2);
+      doc.setTextColor(26, 98, 196);
+      doc.text("LABORATORIO MAYAVISTA INTERNACIONAL DE EMBRIONES", titleCenterX, cursorY + 12.5, { align: "center" });
 
-      // --- Datos generales (bloque tipo formulario, sin rejilla interna) ---
+      doc.setDrawColor(NAVY[0], NAVY[1], NAVY[2]);
+      doc.setLineWidth(0.6);
+      doc.rect(boxX, cursorY, boxW, headerH);
+      doc.setFontSize(6.8);
+      doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
+      doc.text("N° CONTROL FIV", boxX + boxW / 2, cursorY + 6, { align: "center" });
+      var noControl = val("noControlFiv") || "-";
+      doc.setFontSize(noControl.length > 12 ? 10 : 14);
+      doc.setTextColor(26, 98, 196);
+      doc.text(noControl, boxX + boxW / 2, cursorY + 13, { align: "center", maxWidth: boxW - 4 });
+      cursorY += headerH + 3;
+
+      doc.setDrawColor(NAVY[0], NAVY[1], NAVY[2]);
+      doc.setLineWidth(0.9);
+      doc.line(marginX, cursorY, marginX + usableWidth, cursorY);
+      cursorY += 5;
+
+      // --- 1. Datos de la sesión (pares etiqueta / valor) ---
+      seccion("1. DATOS DE LA SESIÓN");
       var temperatura = val("temperatura");
-      var boxY = cursorY;
-      var lineH = 4.1;
-      var topPad = 2.6;
-      var midX = marginX + usableWidth / 2;
-
-      var leftLabelX = marginX + 4;
-      var leftValueX = marginX + 43;
-      var rightLabelX = midX + 4;
-      var rightValueX = midX + 38;
-      var leftMaxWidth = midX - leftValueX - 3;
-      var rightMaxWidth = (marginX + usableWidth) - rightValueX - 3;
-
+      var receptoras = val("receptoras");
       var responsableOpuValue = comboValue(responsableSelect, responsableOtro);
-
-      var filasDatos = [
-        { l1: "Propietario:", v1: cliente, l2: "Inicio:", v2: val("horaInicio") },
-        { l1: "Propiedad:", v1: val("propiedad"), l2: "Fin:", v2: val("horaFin") },
-        { l1: "Local de OPU:", v1: val("localOpu"), l2: "Fecha:", v2: formatFecha(fecha) },
-        { l1: "Responsable de OPU:", v1: responsableOpuValue, l2: "Inc. Portátil:", v2: val("incPortatil") },
-        { l1: "No. de Control FIV:", v1: val("noControlFiv"), l2: "Temperatura:", v2: temperatura ? temperatura + " °C" : "" }
-      ];
-
-      doc.setFontSize(9.8);
-      // Primera pasada: partir en varias líneas los valores largos para que nunca se encimen con la columna vecina.
-      var filasMedidas = filasDatos.map(function (f) {
-        var lineas1 = doc.splitTextToSize(f.v1 || "", leftMaxWidth);
-        var lineas2 = doc.splitTextToSize(f.v2 || "", rightMaxWidth);
-        return { f: f, lineas1: lineas1, lineas2: lineas2, numLineas: Math.max(lineas1.length, lineas2.length, 1) };
+      doc.autoTable({
+        startY: cursorY,
+        margin: { left: marginX, right: marginX },
+        body: [
+          ["Propietario", cliente, "Propiedad", val("propiedad")],
+          ["Fecha de la OPU", formatFecha(fecha), "Local de OPU", val("localOpu")],
+          ["Responsable de OPU", responsableOpuValue, "N° de receptoras", receptoras || "-"],
+          ["Hora de inicio", val("horaInicio"), "Hora de fin", val("horaFin")],
+          ["Inc. portátil", val("incPortatil"), "Temperatura", temperatura ? temperatura + " °C" : ""]
+        ],
+        theme: "grid",
+        styles: { fontSize: 9, cellPadding: 1.6, textColor: TEXTO, lineColor: BORDE, lineWidth: 0.2, valign: "middle" },
+        columnStyles: {
+          0: { cellWidth: 36, fontStyle: "bold", fillColor: CLARO, textColor: NAVY },
+          1: { cellWidth: 59 },
+          2: { cellWidth: 36, fontStyle: "bold", fillColor: CLARO, textColor: NAVY },
+          3: { cellWidth: 59 }
+        }
       });
-      var boxHeight = topPad * 2 + filasMedidas.reduce(function (sum, r) { return sum + r.numLineas * lineH; }, 0);
+      cursorY = doc.lastAutoTable.finalY + 5;
 
-      doc.setDrawColor(26, 98, 196);
-      doc.setLineWidth(0.35);
-      doc.rect(marginX, boxY, usableWidth, boxHeight);
-      doc.line(midX, boxY, midX, boxY + boxHeight);
-
-      var rowY = boxY + topPad;
-      filasMedidas.forEach(function (r) {
-        var ty = rowY + 3.3;
-        doc.setFont(undefined, "bold");
-        doc.setTextColor(26, 98, 196);
-        doc.text(r.f.l1, leftLabelX, ty);
-        doc.text(r.f.l2, rightLabelX, ty);
-        doc.setFont(undefined, "normal");
-        doc.setTextColor(0, 0, 0);
-        r.lineas1.forEach(function (linea, li) { doc.text(linea, leftValueX, ty + li * lineH); });
-        r.lineas2.forEach(function (linea, li) { doc.text(linea, rightValueX, ty + li * lineH); });
-        rowY += r.numLineas * lineH;
-      });
-      cursorY = boxY + boxHeight + 3;
-
-      // --- Tabla de donadoras ---
+      // --- 2. Resultados por donadora ---
+      seccion("2. RESULTADOS POR DONADORA");
       var donorRows = [];
-      var sumViables = 0, sumTotales = 0;
+      var sumViables = 0, sumTotales = 0, numDonadoras = 0;
       donorBody.querySelectorAll("tr").forEach(function (row, idx) {
         var viables = parseFloat(row.querySelector(".donor-viables").value) || 0;
         var totales = parseFloat(row.querySelector(".donor-totales").value) || 0;
+        var donadora = row.querySelector(".donor-donadora").value;
         sumViables += viables;
         sumTotales += totales;
+        if (donadora.trim() || totales || viables) numDonadoras++;
         donorRows.push([
           idx + 1,
-          row.querySelector(".donor-donadora").value,
+          donadora,
           comboValue(row.querySelector(".donor-raza-select"), row.querySelector(".donor-raza-otro")),
           row.querySelector(".donor-estado").value,
           row.querySelector(".donor-toro").value,
           row.querySelector(".donor-horario").value,
-          viables || "",
-          totales || ""
+          totales || "",
+          viables || ""
         ]);
       });
 
       doc.autoTable({
         startY: cursorY,
-        margin: { left: marginX, right: marginX },
-        head: [["No.", "Donadora", "Raza", "Estado", "Toro", "Horario", "Viables", "Totales"]],
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [["N°", "Donadora", "Raza", "Estado", "Toro", "Horario", "Ovocitos totales", "Ovocitos viables"]],
         body: donorRows,
-        foot: [["TOTAL RECUPERADO", "", "", "", "", "", sumViables, sumTotales]],
+        foot: [["TOTAL", "", "", "", "", "", sumTotales, sumViables]],
+        showFoot: "lastPage",
         theme: "grid",
-        styles: { fontSize: 9.3, cellPadding: 1.4, halign: "center", valign: "middle", lineColor: [26, 98, 196], lineWidth: 0.2 },
-        headStyles: { fillColor: [26, 98, 196], textColor: 255, fontStyle: "bold", fontSize: 9.5 },
-        alternateRowStyles: { fillColor: [225, 234, 249] },
+        styles: { fontSize: 8.8, cellPadding: 1.5, halign: "center", valign: "middle", textColor: TEXTO, lineColor: BORDE, lineWidth: 0.2 },
+        headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold", fontSize: 8.6, lineColor: BORDE },
+        footStyles: { fillColor: CLARO, textColor: NAVY, fontStyle: "bold", fontSize: 9.2, lineColor: BORDE },
         columnStyles: {
-          0: { cellWidth: 11 }, 1: { cellWidth: 39 }, 2: { cellWidth: 23 }, 3: { cellWidth: 21 },
-          4: { cellWidth: 38 }, 5: { cellWidth: 20 }, 6: { cellWidth: 19 }, 7: { cellWidth: 19 }
+          0: { cellWidth: 10, fontStyle: "bold" }, 1: { cellWidth: 24, fontStyle: "bold" }, 2: { cellWidth: 25 },
+          3: { cellWidth: 18 }, 4: { cellWidth: 51, halign: "left" }, 5: { cellWidth: 16 },
+          6: { cellWidth: 23 }, 7: { cellWidth: 23 }
         },
         didParseCell: function (data) {
-          if (data.section === "foot") {
-            data.cell.styles.fontStyle = "bold";
-            data.cell.styles.fontSize = 9.6;
-            if (data.column.index === 0) {
-              data.cell.colSpan = 6;
-              data.cell.styles.halign = "center";
-              data.cell.styles.fillColor = [26, 98, 196];
-              data.cell.styles.textColor = [255, 255, 255];
-            } else {
-              data.cell.styles.fillColor = [217, 226, 243];
-              data.cell.styles.textColor = [0, 0, 0];
-            }
+          if (data.section === "foot" && data.column.index === 0) {
+            data.cell.colSpan = 6;
+            data.cell.styles.halign = "right";
           }
         }
       });
-      cursorY = doc.lastAutoTable.finalY + 3;
+      cursorY = doc.lastAutoTable.finalY + 5;
 
-      // --- Observaciones y Dosis ---
+      // --- 3. Resumen ---
+      seccion("3. RESUMEN");
+      doc.autoTable({
+        startY: cursorY,
+        margin: { left: marginX, right: marginX },
+        head: [["Donadoras aspiradas", "Ovocitos totales", "Ovocitos viables", "N° de receptoras"]],
+        body: [[numDonadoras, sumTotales, sumViables, receptoras || "-"]],
+        theme: "grid",
+        styles: { halign: "center", valign: "middle", lineColor: BORDE, lineWidth: 0.2 },
+        headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold", fontSize: 9 },
+        bodyStyles: { fontSize: 15, fontStyle: "bold", textColor: [26, 98, 196], cellPadding: 3 },
+        columnStyles: { 0: { cellWidth: 47.5 }, 1: { cellWidth: 47.5 }, 2: { cellWidth: 47.5 }, 3: { cellWidth: 47.5 } }
+      });
+      cursorY = doc.lastAutoTable.finalY + 5;
+
+      // --- 4. Observaciones y dosis ---
       var dosisLines = [];
       dosisBody.querySelectorAll("tr").forEach(function (row) {
         var toro = row.querySelector(".dosis-toro").value;
@@ -1813,20 +1870,22 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         if (toro || cantidad) dosisLines.push(toro + " - " + (cantidad || "0"));
       });
 
+      seccion("4. OBSERVACIONES Y DOSIS");
       doc.autoTable({
         startY: cursorY,
-        margin: { left: marginX, right: marginX },
-        head: [["OBSERVACIONES", "DOSIS"]],
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [["Observaciones", "Dosis"]],
         body: [[val("observaciones"), dosisLines.join("\n")]],
         theme: "grid",
-        styles: { fontSize: 9.5, cellPadding: 1.8, lineColor: [26, 98, 196], lineWidth: 0.2, valign: "top", minCellHeight: 13 },
-        headStyles: { fillColor: [26, 98, 196], textColor: 255, fontStyle: "bold", halign: "center", fontSize: 9.8 },
+        styles: { fontSize: 9, cellPadding: 2, textColor: TEXTO, lineColor: BORDE, lineWidth: 0.2, valign: "top" },
+        headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold", halign: "center", fontSize: 9 },
+        bodyStyles: { minCellHeight: 13 },
         columnStyles: { 0: { cellWidth: 123.5 }, 1: { cellWidth: 66.5 } }
       });
-      cursorY = doc.lastAutoTable.finalY + 6;
+      cursorY = doc.lastAutoTable.finalY + 8;
 
       // --- Firmas ---
-      if (cursorY > 260) { doc.addPage(); cursorY = 20; }
+      if (cursorY > 248) { doc.addPage(); cursorY = 20; }
       var sigWidth = 44, sigHeight = 16;
       var col1X = marginX + usableWidth * 0.25;
       var col2X = marginX + usableWidth * 0.75;
@@ -1837,17 +1896,37 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (sigTecnicoUrl) doc.addImage(sigTecnicoUrl, "PNG", col1X - sigWidth / 2, cursorY, sigWidth, sigHeight);
       if (sigClienteUrl) doc.addImage(sigClienteUrl, "PNG", col2X - sigWidth / 2, cursorY, sigWidth, sigHeight);
 
-      var lineY = cursorY + sigHeight + 3;
-      doc.setDrawColor(0, 0, 0);
+      var lineY = cursorY + sigHeight + 2;
+      doc.setDrawColor(BORDE[0], BORDE[1], BORDE[2]);
       doc.setLineWidth(0.3);
-      doc.line(col1X - 32, lineY, col1X + 32, lineY);
-      doc.line(col2X - 32, lineY, col2X + 32, lineY);
+      doc.line(col1X - 34, lineY, col1X + 34, lineY);
+      doc.line(col2X - 34, lineY, col2X + 34, lineY);
 
       doc.setFont(undefined, "bold");
-      doc.setFontSize(9.5);
-      doc.setTextColor(0, 0, 0);
-      doc.text("RESPONSABLE (OPU)", col1X, lineY + 5, { align: "center" });
-      doc.text("RESPONSABLE RANCHO", col2X, lineY + 5, { align: "center" });
+      doc.setFontSize(9);
+      doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
+      var nombreResp = doc.splitTextToSize(responsableOpuValue || "Responsable (OPU)", 70);
+      doc.text(nombreResp, col1X, lineY + 4.5, { align: "center" });
+      doc.text("Responsable rancho", col2X, lineY + 4.5, { align: "center" });
+      doc.setFont(undefined, "italic");
+      doc.setFontSize(8);
+      doc.setTextColor(GRIS[0], GRIS[1], GRIS[2]);
+      doc.text("Responsable de OPU", col1X, lineY + 4.5 + nombreResp.length * 3.8, { align: "center" });
+      doc.text(val("propiedad") || "Propiedad", col2X, lineY + 8.3, { align: "center", maxWidth: 70 });
+
+      // --- Pie de página en todas las hojas ---
+      var totalPaginas = doc.internal.getNumberOfPages();
+      for (var p = 1; p <= totalPaginas; p++) {
+        doc.setPage(p);
+        doc.setDrawColor(NAVY[0], NAVY[1], NAVY[2]);
+        doc.setLineWidth(0.3);
+        doc.line(marginX, 284, marginX + usableWidth, 284);
+        doc.setFont(undefined, "normal");
+        doc.setFontSize(7.2);
+        doc.setTextColor(GRIS[0], GRIS[1], GRIS[2]);
+        doc.text("Laboratorio Mayavista Internacional de Embriones · Palín, Escuintla, Guatemala · Tel.: +52 1 986 861 0506", pageWidth / 2, 288, { align: "center" });
+        if (totalPaginas > 1) doc.text("Página " + p + " de " + totalPaginas, marginX + usableWidth, 288, { align: "right" });
+      }
 
       // --- Guardar / compartir ---
       var fileName = "Reporte_OPU_" + cliente.replace(/[^a-z0-9]/gi, "_") + "_" + fecha + ".pdf";

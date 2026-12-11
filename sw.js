@@ -1,6 +1,6 @@
 // Service Worker: permite abrir y usar la app sin conexión a internet.
 // Cambia la versión cuando actualices index.html para forzar la descarga de la nueva copia.
-var CACHE = "opu-v4";
+var CACHE = "opu-v5";
 var ARCHIVOS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", function (event) {
