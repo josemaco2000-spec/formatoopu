@@ -1125,6 +1125,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     var razaSelect = tr.querySelector(".donor-raza-select");
     var razaOtro = tr.querySelector(".donor-raza-otro");
     wireCombo(razaSelect, razaOtro);
+    // Al elegir una raza con variedad, quitar la opción antigua "(sin variedad)" de esa fila.
+    razaSelect.addEventListener("change", function () {
+      razaSelect.querySelectorAll("option.raza-antigua").forEach(function (o) {
+        if (o.value !== razaSelect.value) o.remove();
+      });
+    });
 
     tr.querySelector(".del-btn").addEventListener("click", function () {
       var no = tr.querySelector(".donor-no").textContent;
