@@ -159,6 +159,11 @@
 
   input.donor-horario { text-align: center; }
 
+  /* Sin flechitas en los campos numéricos de la tabla: dejan más espacio a la cifra en columnas angostas */
+  table.rows-table input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  table.rows-table input[type=number]::-webkit-outer-spin-button,
+  table.rows-table input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
   /* Teléfono: la tabla de donadoras cabe a lo ancho sin desplazarse de lado */
   @media (max-width: 560px) {
     main { padding: 10px 8px; }
