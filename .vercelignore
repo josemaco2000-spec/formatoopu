@@ -1,0 +1,5 @@
+# Archivos solo de Netlify: Vercel no los necesita ni debe publicarlos.
+netlify/
+db/
+drizzle.config.ts
+netlify.toml
