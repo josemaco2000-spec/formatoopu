@@ -1968,22 +1968,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       });
       cursorY = doc.lastAutoTable.finalY + 5;
 
-      // --- 3. Resumen ---
-      seccion("3. RESUMEN");
-      doc.autoTable({
-        startY: cursorY,
-        margin: { left: marginX, right: marginX },
-        head: [["Donadoras aspiradas", "Ovocitos totales", "Ovocitos viables", "N° de receptoras"]],
-        body: [[numDonadoras, sumTotales, sumViables, receptoras || "-"]],
-        theme: "grid",
-        styles: { halign: "center", valign: "middle", lineColor: BORDE, lineWidth: 0.2 },
-        headStyles: { fillColor: NAVY, textColor: 255, fontStyle: "bold", fontSize: 9 },
-        bodyStyles: { fontSize: 15, fontStyle: "bold", textColor: [26, 98, 196], cellPadding: 3 },
-        columnStyles: { 0: { cellWidth: 47.5 }, 1: { cellWidth: 47.5 }, 2: { cellWidth: 47.5 }, 3: { cellWidth: 47.5 } }
-      });
-      cursorY = doc.lastAutoTable.finalY + 5;
-
-      // --- 4. Observaciones y dosis ---
+      // --- 3. Observaciones y dosis ---
       var dosisLines = [];
       dosisBody.querySelectorAll("tr").forEach(function (row) {
         var toro = row.querySelector(".dosis-toro").value;
@@ -1991,7 +1976,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         if (toro || cantidad) dosisLines.push(toro + " - " + (cantidad || "0"));
       });
 
-      seccion("4. OBSERVACIONES Y DOSIS");
+      seccion("3. OBSERVACIONES Y DOSIS");
       doc.autoTable({
         startY: cursorY,
         margin: { left: marginX, right: marginX, bottom: 18 },
