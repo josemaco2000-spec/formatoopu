@@ -134,6 +134,58 @@
 
   .row-actions { text-align: center; white-space: nowrap; }
 
+  /* Botones de mover/borrar ocultos hasta activar "Ordenar o borrar filas" */
+  table.rows-table .col-acc { display: none; }
+  table.rows-table.editing .col-acc { display: table-cell; }
+
+  .table-tools {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .table-tools button.add-btn { margin-top: 10px; }
+  button.link-btn {
+    margin-top: 10px;
+    background: none;
+    border: none;
+    color: #5a6b85;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 6px 4px;
+  }
+  button.link-btn.on { color: var(--azul); font-weight: bold; }
+
+  input.donor-horario { text-align: center; }
+
+  /* Teléfono: la tabla de donadoras cabe a lo ancho sin desplazarse de lado */
+  @media (max-width: 560px) {
+    main { padding: 10px 8px; }
+    section.card { padding: 12px 8px; }
+    section.card h2 { margin: -12px -8px 10px -8px; }
+    #donorTable { table-layout: fixed; }
+    #donorTable:not(.editing) { width: 100%; }
+    table.rows-table th { font-size: 10.5px; padding: 6px 1px; }
+    table.rows-table td { padding: 2px 1px; }
+    table.rows-table td input, table.rows-table td select { font-size: 13px; padding: 5px 1px; }
+    #donorTable td select {
+      -webkit-appearance: none;
+      appearance: none;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    #donorTable .w-no { width: 7%; }
+    #donorTable .w-don { width: 17%; }
+    #donorTable .w-raza { width: 17%; }
+    #donorTable .w-est { width: 12%; }
+    #donorTable .w-toro { width: 15%; }
+    #donorTable .w-hora { width: 12%; }
+    #donorTable .w-num { width: 10%; }
+    #donorTable .w-acc { width: 92px; }
+  }
+
   button.icon-btn {
     background: #e74c3c;
     color: #fff;
@@ -483,22 +535,25 @@
       <table class="rows-table" id="donorTable">
         <thead>
           <tr>
-            <th>No.</th><th>Donadora</th><th>Raza</th><th>Estado</th>
-            <th>Toro</th><th>Horario</th><th>Viables</th><th>Totales</th><th></th>
+            <th class="w-no">#</th><th class="w-don">Donadora</th><th class="w-raza">Raza</th><th class="w-est">Estado</th>
+            <th class="w-toro">Toro</th><th class="w-hora">Hora</th><th class="w-num">Viab.</th><th class="w-num">Tot.</th><th class="w-acc col-acc"></th>
           </tr>
         </thead>
         <tbody id="donorBody"></tbody>
         <tfoot class="totals">
           <tr>
-            <td colspan="6" style="text-align:right;">TOTAL RECUPERADO:</td>
+            <td colspan="6" style="text-align:right;">TOTAL:</td>
             <td id="sumViables">0</td>
             <td id="sumTotales">0</td>
-            <td></td>
+            <td class="col-acc"></td>
           </tr>
         </tfoot>
       </table>
     </div>
-    <button type="button" class="add-btn" id="addDonor">+ Agregar Donadora</button>
+    <div class="table-tools">
+      <button type="button" class="add-btn" id="addDonor">+ Agregar Donadora</button>
+      <button type="button" class="link-btn" id="toggleEditDonor" data-table="donorTable">Ordenar o borrar filas</button>
+    </div>
   </section>
 
   <section class="card">
@@ -513,12 +568,15 @@
     <div class="table-wrap">
       <table class="rows-table" id="dosisTable">
         <thead>
-          <tr><th>Nombre del Toro</th><th>Cantidad</th><th></th></tr>
+          <tr><th>Nombre del Toro</th><th>Cantidad</th><th class="col-acc"></th></tr>
         </thead>
         <tbody id="dosisBody"></tbody>
       </table>
     </div>
-    <button type="button" class="add-btn" id="addDosis">+ Agregar Dosis</button>
+    <div class="table-tools">
+      <button type="button" class="add-btn" id="addDosis">+ Agregar Dosis</button>
+      <button type="button" class="link-btn" id="toggleEditDosis" data-table="dosisTable">Ordenar o borrar filas</button>
+    </div>
   </section>
 
   <section class="card">
@@ -997,7 +1055,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     ] }
   ];
   var razaOptionsHtml =
-    '<option value="">Selecciona...</option>' +
+    '<option value="">Elegir…</option>' +
     RAZAS_GRUPOS.map(function (g) {
       return '<optgroup label="' + g.grupo + '">' +
         g.razas.map(function (r) { return '<option value="' + r + '">' + r + '</option>'; }).join("") +
@@ -1057,6 +1115,50 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   var responsableOtro = document.getElementById("responsableOpuOtro");
   wireCombo(responsableSelect, responsableOtro);
 
+  // ---------- Hora compacta (24 h, "14:17") ----------
+  function dosDigitos(n) { return (n < 10 ? "0" : "") + n; }
+  function horaActual() {
+    var d = new Date();
+    return dosDigitos(d.getHours()) + ":" + dosDigitos(d.getMinutes());
+  }
+  // Acepta "1417", "930", "9:30" o "14:17" y lo deja como "HH:MM" (el mismo formato que ya se guardaba).
+  function normalizarHora(texto) {
+    var t = (texto || "").trim();
+    if (!t) return "";
+    var m = t.match(/^(\d{1,2})\s*[:.h]\s*(\d{1,2})$/i);
+    var h, mi;
+    if (m) { h = +m[1]; mi = +m[2]; }
+    else if (/^\d{3,4}$/.test(t)) { h = +t.slice(0, t.length - 2); mi = +t.slice(-2); }
+    else if (/^\d{1,2}$/.test(t)) { h = +t; mi = 0; }
+    else return t;
+    if (h > 23 || mi > 59) return t;
+    return dosDigitos(h) + ":" + dosDigitos(mi);
+  }
+  function wireHora(input) {
+    // Al tocar una hora vacía se llena con la hora actual (se puede corregir escribiendo).
+    input.addEventListener("focus", function () {
+      if (!input.value.trim()) {
+        input.value = horaActual();
+        scheduleSave();
+      }
+      setTimeout(function () { try { input.select(); } catch (e) { /* sin selección */ } }, 0);
+    });
+    input.addEventListener("blur", function () {
+      var n = normalizarHora(input.value);
+      if (n !== input.value) { input.value = n; scheduleSave(); }
+    });
+  }
+
+  // ---------- Mostrar u ocultar los botones de mover/borrar filas ----------
+  document.querySelectorAll("button.link-btn[data-table]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var table = document.getElementById(btn.getAttribute("data-table"));
+      var on = table.classList.toggle("editing");
+      btn.classList.toggle("on", on);
+      btn.textContent = on ? "Listo" : "Ordenar o borrar filas";
+    });
+  });
+
   // ---------- Donadoras (filas dinámicas) ----------
   var donorBody = document.getElementById("donorBody");
 
@@ -1114,10 +1216,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         '<input type="text" class="donor-raza-otro" placeholder="Especifica la raza" style="display:none;margin-top:4px;" /></td>' +
       '<td><input type="text" class="donor-estado" /></td>' +
       '<td><input type="text" class="donor-toro" /></td>' +
-      '<td><input type="time" class="donor-horario" /></td>' +
+      '<td><input type="text" class="donor-horario" inputmode="numeric" maxlength="5" placeholder="hh:mm" autocomplete="off" /></td>' +
       '<td><input type="number" class="donor-viables" style="text-align:center;" /></td>' +
       '<td><input type="number" class="donor-totales" style="text-align:center;" /></td>' +
-      '<td class="row-actions">' +
+      '<td class="row-actions col-acc">' +
         '<button type="button" class="icon-btn move-btn move-up" title="Mover arriba">▲</button>' +
         '<button type="button" class="icon-btn move-btn move-down" title="Mover abajo">▼</button>' +
         '<button type="button" class="icon-btn del-btn" title="Borrar línea">✕</button></td>';
@@ -1131,6 +1233,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         if (o.value !== razaSelect.value) o.remove();
       });
     });
+
+    wireHora(tr.querySelector(".donor-horario"));
 
     tr.querySelector(".del-btn").addEventListener("click", function () {
       var no = tr.querySelector(".donor-no").textContent;
@@ -1187,7 +1291,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     tr.innerHTML =
       '<td><input type="text" class="dosis-toro" /></td>' +
       '<td><input type="number" class="dosis-cantidad" style="text-align:center;" /></td>' +
-      '<td class="row-actions">' +
+      '<td class="row-actions col-acc">' +
         '<button type="button" class="icon-btn move-btn move-up" title="Mover arriba">▲</button>' +
         '<button type="button" class="icon-btn move-btn move-down" title="Mover abajo">▼</button>' +
         '<button type="button" class="icon-btn del-btn" title="Borrar línea">✕</button></td>';
